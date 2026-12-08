@@ -598,6 +598,7 @@
   </main>
 </div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script>
   const navIcons = [
     {label:"Home", active:true, svg:'<path d="M3 11l9-8 9 8"/><path d="M5 10v9a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1v-9"/>'},
@@ -1679,6 +1680,7 @@
       <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><button id="fp" class="generate-btn" style="display:none;padding:12px 20px;border-radius:12px">Play film</button>
       <button id="fk" class="generate-btn" style="display:none;padding:12px 20px;border-radius:12px">Skip motion</button>
       <a id="fd" class="generate-btn" style="display:none;text-decoration:none;padding:12px 20px;border-radius:12px">Download</a>
+      <button id="fb" class="generate-btn" style="display:none;padding:12px 20px;border-radius:12px">Blender pack</button>
       <button id="fc" class="generate-btn" style="padding:12px 20px;border-radius:12px">Close</button></div>`;
     document.body.appendChild(ov);
     const $ = id => ov.querySelector('#' + id), cv = ov.querySelector('canvas'), cx = cv.getContext('2d'), st = t => { $('fs').textContent = t; };
@@ -1769,7 +1771,7 @@
         const go = document.createElement('button'); go.className = 'generate-btn'; go.textContent = 'Paint these scenes'; go.style.cssText = 'padding:12px 20px;border-radius:12px;align-self:center;margin-top:6px';
         rv.appendChild(go); cv.style.display = 'none'; cv.after(rv);
         st('Scenes planned from your story. Edit anything, then paint (step 3: pictures, then video).');
-        go.onclick = () => { scenes.forEach((sc, i) => { sc.caption = caps[i].value.trim() || sc.caption; const nv = viss[i].value.trim(); if(nv && nv !== sc.visual){ sc.visual = nv; sc.edit = null; } }); rv.remove(); cv.style.display = ''; wake = null; resolve(); };
+        go.onclick = () => { scenes.forEach((sc, i) => { sc.caption = caps[i].value.trim() || sc.caption; const nv = viss[i].value.trim(); if(nv && nv !== sc.visual){ sc.visual = nv; sc.edit = null; sc.short = null; } }); rv.remove(); cv.style.display = ''; wake = null; resolve(); };
       });
       if(!alive) return;
       // AI motion (optional): the Worker routes to free GPU providers; any failure just keeps the free storybook look
@@ -1832,6 +1834,7 @@
       const SHOTS = ['', 'Medium shot from the characters\' left side in three-quarter view, camera 2 metres away, subjects fill the frame. ', 'Low-angle shot, camera near the ground looking up at the subjects, big sky or ceiling behind them. ', 'Over-the-shoulder shot from behind one character, looking toward the others, a different part of the same place in the background. '];
       const CAMS = new Array(32).fill('');   // empty = follow the planner's camera; filled only when a scene copies the previous one
       const EDIT_PRE = 'Use the reference picture ONLY for how the characters and the place look (same faces, hair, fur, costumes, colors, art style). Paint a NEW picture of the next moment of the story, with the camera, poses and objects exactly as described below: ';
+      const EDIT_SHORT = 'Same characters, costumes, place and art style as the reference picture, but a NEW moment, new camera and new poses: ';
       const REFP2 = 'Keep the same characters as in the reference image (same faces, fur, hair, clothes and colors, each its own species), but do NOT copy its camera angle, pose or background.';
       const toRef = im => { try{ const c = document.createElement('canvas'); c.width = 480; c.height = 640; c.getContext('2d').drawImage(im, 0, 0, 480, 640); return c.toDataURL('image/jpeg', .88).split(',')[1]; }catch(e){ return null; } };
       // a character that first appears after scene 1 (for example a rabbit) is not in the scene-1 reference, so also show the latest picture that contains it
@@ -1843,7 +1846,7 @@
       };
       const paintScene = async (i, sd, preset) => {
         const pr = i > 0 && refB64 ? pickRefs(i) : {refs: [], late: []};
-        const j = preset ? {image: preset} : await api('/image', {prompt: i > 0 && refB64 && scenes[i].edit ? EDIT_PRE + CAMS[i] + (pr.refs.length > 1 ? 'The second reference picture shows how ' + pr.late.join(' and ') + ' look: keep ' + pr.late.join(' and ') + ' identical to it. ' : '') + styled(scenes[i].edit) : i > 0 && refB64 ? SHOTS[i] + styled(scenes[i].visual) + ' ' + REFP2 : (i === 0 ? WIDE1 : '') + styled(scenes[i].visual), w: 768, h: 1024, seed: sd, ref: i > 0 ? refB64 || undefined : undefined, refs: pr.refs.length > 1 ? pr.refs : undefined});
+        const j = preset ? {image: preset} : await api('/image', {prompt: i > 0 && refB64 && scenes[i].short ? EDIT_SHORT + CAMS[i] + (pr.refs.length > 1 ? 'The second reference picture shows how ' + pr.late.join(' and ') + ' look; draw each of them once, exactly as described. ' : '') + styled(scenes[i].short) : i > 0 && refB64 && scenes[i].edit ? EDIT_PRE + CAMS[i] + (pr.refs.length > 1 ? 'The second reference picture shows how ' + pr.late.join(' and ') + ' look: keep ' + pr.late.join(' and ') + ' identical to it. ' : '') + styled(scenes[i].edit) : i > 0 && refB64 ? SHOTS[i] + styled(scenes[i].visual) + ' ' + REFP2 : (i === 0 ? WIDE1 : '') + styled(scenes[i].visual), w: 768, h: 1024, seed: sd, ref: i > 0 ? refB64 || undefined : undefined, refs: pr.refs.length > 1 ? pr.refs : undefined});
         if(i === 0) firstB64 = j.image;
         imgs[i] = await new Promise(r => { const im = new Image(); im.onload = () => r(im); im.src = 'data:image/png;base64,' + j.image; });
         if(i === 0){ try{ const c = document.createElement('canvas'); c.width = 480; c.height = 640; c.getContext('2d').drawImage(imgs[0], 0, 0, 480, 640); refB64 = c.toDataURL('image/jpeg', .88).split(',')[1]; }catch(e){} }   // scene 1 = the character reference for scenes 2-4
@@ -1873,12 +1876,12 @@
       };
       const paintChecked = async (i, sd, preset) => {
         let r = {ok: true, missing: []};
-        for(let t = 0; t < 3 && alive; t++){
+        for(let t = 0; t < 4 && alive; t++){
           if(t && r.reason && /almost the same/.test(r.reason)) CAMS[i] = 'COMPLETELY DIFFERENT VIEWPOINT from the reference, camera clearly moved, characters in new positions and poses. ' + SHOTS[1 + (i - 1) % 3]; await paintScene(i, t ? 1 + Math.floor(Math.random()*999999) : sd, t ? undefined : preset);
           st(`Checking scene ${i + 1} for consistency…`);
           r = await checkImg(i);
           if(r.ok){ bad.delete(i); return; }
-          if(t < 2) st(`Scene ${i + 1} failed the check (${(r.missing || []).length ? 'missing: ' + r.missing.join('; ') : r.reason || 'inconsistent'}). Repainting, try ${t + 2} of 3…`);
+          if(t < 3) st(`Scene ${i + 1} failed the check (${(r.missing || []).length ? 'missing: ' + r.missing.join('; ') : r.reason || 'inconsistent'}). Repainting, try ${t + 2} of 4…`);
         }
         bad.add(i); badWhy[i] = (r.missing && r.missing.length ? 'missing: ' + r.missing.join('; ') : r.reason || 'inconsistent');
       };
@@ -1990,6 +1993,7 @@
         projects.unshift({icon:'🎬', name: nm, pct: 100, tone:'tone-a', img: cover}); renderProjects();
       }catch(e){}
       // ---- cinematic depth: one free depth map per painted scene (falls back to a simple guess if the model cannot load) ----
+      const depths = [];
       const par = makeParallax(FW*SC, FH*SC);
       if(par){
         st('Adding cinematic depth… (first time downloads a small free model, about 30 seconds)');
@@ -1997,7 +2001,7 @@
         for(let i = 0; i < imgs.length && alive; i++){
           let dc = null;
           if(pipe){ try{ const o = await pipe(imgs[i].src), d = o.depth; dc = depthCanvas(d.width, d.height, d.data, d.channels || 1); }catch(e){ dc = null; } }
-          par.setDepth(imgs[i], dc || guessDepthCanvas());
+          depths[i] = dc || guessDepthCanvas(); par.setDepth(imgs[i], depths[i]);
           st(`Adding cinematic depth… ${i + 1} of ${imgs.length}`);
         }
         if(!alive) return;
@@ -2047,6 +2051,28 @@
         const v = cx.createLinearGradient(0, FH*.6, 0, FH); v.addColorStop(0, 'rgba(8,8,20,0)'); v.addColorStop(1, 'rgba(8,8,20,.8)'); cx.fillStyle = v; cx.fillRect(0, FH*.6, FW, FH*.4);
         cx.globalAlpha = Math.max(0, Math.min(1, lt/.5, (FD - lt)/.4)); cx.fillStyle = '#fff'; cx.font = '500 26px Fraunces, Georgia, serif'; cx.textAlign = 'center';
         const ls = wrap(scenes[i].caption, FW - 70); ls.forEach((ln, n) => cx.fillText(ln, FW/2, FH - 60 - (ls.length - 1 - n)*34)); cx.globalAlpha = 1;
+      };
+      $('fb').style.display = '';
+      $('fb').onclick = async () => {
+        try{
+          st('Building Blender pack…');
+          const toBlob = c => new Promise(r => c.toBlob(r, 'image/png'));
+          const zip = new JSZip();
+          const meta = {fps: 30, scene_seconds: FD, scenes: []};
+          for(let i = 0; i < imgs.length; i++){
+            const c = document.createElement('canvas');
+            c.width = imgs[i].naturalWidth; c.height = imgs[i].naturalHeight;
+            c.getContext('2d').drawImage(imgs[i], 0, 0);
+            zip.file('scene_' + (i + 1) + '.png', await toBlob(c));
+            if(depths[i]) zip.file('depth_' + (i + 1) + '.png', await toBlob(depths[i]));
+            meta.scenes.push({image: 'scene_' + (i + 1) + '.png', depth: 'depth_' + (i + 1) + '.png', caption: scenes[i].caption, visual: scenes[i].visual, seconds: FD, camera: i % 4});
+          }
+          zip.file('scenes.json', JSON.stringify(meta, null, 2));
+          const blob = await zip.generateAsync({type: 'blob'});
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob); a.download = 'ridea-blender-pack.zip'; a.click();
+          st('Blender pack saved.');
+        }catch(e){ st('Blender pack failed: ' + (e.message || e)); }
       };
       frame(0); st('Ready — tap Play. Narration plays aloud; the saved video has music.'); $('fp').style.display = '';
       $('fp').onclick = () => {
